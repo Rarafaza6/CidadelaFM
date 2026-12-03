@@ -1205,6 +1205,16 @@ class RadioDatabase {
     }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt'));
   }
 
+  // Lista de acesso usada pelas regras do Firestore: admins/{email em minúsculas}
+  _syncAdminAccess(email, status, prevEmail) {
+    const key = e => String(e || '').trim().toLowerCase();
+    const next = key(email), prev = key(prevEmail);
+    if (prev && prev !== next) this.remove('admins', prev).catch(console.error);
+    if (!next) return;
+    if (status === 'removed') this.remove('admins', next).catch(console.error);
+    else this.write('admins', next, { email: next, status: status === 'suspended' ? 'suspended' : 'active', updatedAt: Date.now() }).catch(console.error);
+  }
+
   saveAdminUser(user) {
     const id = user.id || `user-${Date.now()}`;
     const roleKey = user.roleKey || 'super_admin';
@@ -1221,6 +1231,8 @@ class RadioDatabase {
     };
     if (!this.cache.adminUsers) this.cache.adminUsers = [];
     const index = this.cache.adminUsers.findIndex(item => item.id === id);
+    const prevEmail = index === -1 ? '' : this.cache.adminUsers[index].email;
+    this._syncAdminAccess(entry.email, entry.status, prevEmail);
     if (index === -1) this.cache.adminUsers.push(entry);
     else this.cache.adminUsers[index] = { ...this.cache.adminUsers[index], ...entry };
     this.write('adminUsers', id, entry).catch(console.error);
@@ -1230,6 +1242,7 @@ class RadioDatabase {
   updateAdminUserStatus(id, status) {
     const user = (this.cache.adminUsers || []).find(u => u.id === id);
     if (user) {
+      this._syncAdminAccess(user.email, status, '');
       user.status = status;
       user.updatedAt = Date.now();
       this.write('adminUsers', id, { status, updatedAt: Date.now() }).catch(console.error);
@@ -1237,6 +1250,8 @@ class RadioDatabase {
   }
 
   deleteAdminUser(id) {
+    const gone = (this.cache.adminUsers || []).find(u => u.id === id);
+    if (gone) this._syncAdminAccess('', 'removed', gone.email);
     this.cache.adminUsers = (this.cache.adminUsers || []).filter(user => user.id !== id);
     this.remove('adminUsers', id).catch(console.error);
   }

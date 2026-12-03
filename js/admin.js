@@ -179,6 +179,50 @@ window.applyUserPermissionsToUI = function () {
   });
 };
 
+/* ---------- Segurança reforçada: política de palavra-passe, bloqueio e inatividade ---------- */
+window.validateStrongPassword = function (pw) {
+  if (!pw || pw.length < 12) return 'A palavra-passe deve ter pelo menos 12 caracteres.';
+  if (!/[a-z]/.test(pw) || !/[A-Z]/.test(pw)) return 'Usa letras maiúsculas e minúsculas.';
+  if (!/\d/.test(pw)) return 'Inclui pelo menos um número.';
+  if (!/[^A-Za-z0-9]/.test(pw)) return 'Inclui pelo menos um símbolo (ex.: !@#$%&*).';
+  if (/(.)\1{3,}/.test(pw) || /(1234|abcd|qwer|password|radio|cidadela)/i.test(pw)) return 'Evita sequências, repetições e palavras previsíveis.';
+  return '';
+};
+
+window.generateStrongPassword = function (length = 20) {
+  const sets = ['abcdefghijkmnopqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789', '!@#$%&*?-_+='];
+  const all = sets.join('');
+  const rnd = n => { const a = new Uint32Array(1); const max = Math.floor(0xFFFFFFFF / n) * n; do { crypto.getRandomValues(a); } while (a[0] >= max); return a[0] % n; };
+  const out = sets.map(c => c[rnd(c.length)]);
+  while (out.length < length) out.push(all[rnd(all.length)]);
+  for (let i = out.length - 1; i > 0; i--) { const j = rnd(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
+  return out.join('');
+};
+
+const LOGIN_LOCK_KEY = 'adminLoginGuard';
+function getLoginGuard() {
+  try { return JSON.parse(localStorage.getItem(LOGIN_LOCK_KEY)) || { fails: 0, until: 0 }; } catch (e) { return { fails: 0, until: 0 }; }
+}
+function registerLoginFailure() {
+  const g = getLoginGuard();
+  g.fails += 1;
+  g.last = Date.now();
+  if (g.fails >= 3) g.until = Date.now() + Math.min(15 * 60 * 1000, 30000 * Math.pow(2, g.fails - 3));
+  localStorage.setItem(LOGIN_LOCK_KEY, JSON.stringify(g));
+}
+
+function startIdleLogout(auth, minutes = 30) {
+  let timer;
+  const reset = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (auth.currentUser) { await auth.signOut(); window.location.reload(); }
+    }, minutes * 60 * 1000);
+  };
+  ['click', 'keydown', 'mousemove', 'touchstart', 'scroll'].forEach(ev => window.addEventListener(ev, reset, { passive: true }));
+  reset();
+}
+
 async function initAdminAuth() {
   const overlay = document.getElementById('adminAuthModal');
   const inputEmail = document.getElementById('adminEmailInput');
@@ -200,6 +244,16 @@ async function initAdminAuth() {
       if (overlay) overlay.classList.add('active');
       return;
     }
+    // Só entra quem as regras do servidor reconhecem como admin (/admins/{email} ativo).
+    try {
+      await window.firebaseServices.firestore.collection('admins').doc(String(user.email || '').toLowerCase()).get();
+    } catch (denied) {
+      if (window.auditLog) window.auditLog('admin_access_denied', { code: denied && denied.code || '' });
+      alert('Esta conta não tem permissão para aceder ao painel.');
+      await auth.signOut();
+      window.location.reload();
+      return;
+    }
     try {
       await window.db.loadPrivateCollections();
     } catch (error) {
@@ -209,6 +263,13 @@ async function initAdminAuth() {
     // Identificar e inicializar o perfil RBAC do utilizador autenticado
     const users = window.db.getAdminUsers();
     let matchedUser = users.find(u => u.email && u.email.toLowerCase() === (user.email || '').toLowerCase());
+
+    if (!matchedUser && users.length > 0) {
+      alert('Esta conta não está autorizada a aceder ao painel.');
+      await auth.signOut();
+      window.location.reload();
+      return;
+    }
 
     if (!matchedUser) {
       // Primeira conta ou Super Admin padrão
@@ -234,6 +295,7 @@ async function initAdminAuth() {
     }
 
     window.currentUserProfile = matchedUser;
+    startIdleLogout(auth, 15);
 
     if (overlay) {
       overlay.classList.remove('active');
@@ -266,19 +328,29 @@ async function initAdminAuth() {
         return;
       }
 
+      const guard = getLoginGuard();
+      if (guard.until > Date.now()) {
+        const secs = Math.ceil((guard.until - Date.now()) / 1000);
+        if (authAlert) authAlert.innerHTML = `<span style="color: #ef4444; font-size: 0.85rem;"><i class="ri-lock-line"></i> Acesso temporariamente bloqueado. Tenta novamente em ${secs}s.</span>`;
+        return;
+      }
+
       btnLogin.disabled = true;
       if (authAlert) authAlert.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;"><i class="ri-loader-4-line ri-spin"></i> A autenticar...</span>';
       try {
         await auth.signInWithEmailAndPassword(email, password);
+        localStorage.removeItem(LOGIN_LOCK_KEY);
       } catch (error) {
+        registerLoginFailure();
+        if (window.auditLog) window.auditLog('login_failed', { attemptedEmail: email.slice(0, 140), code: error.code || '' });
         console.error('Firebase Auth sign-in error:', error.code, error.message, error);
         let msg = 'Email ou palavra-passe inválidos.';
         if (error.code === 'auth/invalid-credential' || error.code === 'auth/invalid-login-credentials') {
           msg = 'Credenciais incorretas (email ou palavra-passe incorretos).';
         } else if (error.code === 'auth/user-not-found') {
-          msg = 'Utilizador não encontrado no Firebase Authentication.';
+          msg = 'Credenciais incorretas.';
         } else if (error.code === 'auth/wrong-password') {
-          msg = 'Palavra-passe incorreta.';
+          msg = 'Credenciais incorretas.';
         } else if (error.code === 'auth/too-many-requests') {
           msg = 'Demasiadas tentativas falhadas. Aguarda alguns minutos.';
         } else if (error.code === 'auth/operation-not-allowed') {
@@ -287,8 +359,6 @@ async function initAdminAuth() {
           msg = 'Formato de email inválido.';
         } else if (error.code === 'auth/user-disabled') {
           msg = 'Esta conta foi desativada no Firebase Authentication.';
-        } else if (error.message) {
-          msg = error.message;
         }
         if (authAlert) {
           authAlert.innerHTML = `<span style="color: #ef4444; font-size: 0.85rem; line-height: 1.35; display: inline-block;"><i class="ri-error-warning-line"></i> ${msg}</span>`;
@@ -2509,7 +2579,7 @@ window.openUserModal = function (id = '') {
   roleSelect.value = initialRoleKey;
 
   document.getElementById('adminUserModalTitle').textContent = isEditing ? `Editar: ${user.name}` : 'Novo Utilizador da Equipa';
-  document.getElementById('adminUserPasswordHint').textContent = isEditing ? '(deixa em branco para manter a atual)' : '(mínimo 8 caracteres)';
+  document.getElementById('adminUserPasswordHint').textContent = isEditing ? '(deixa em branco para manter a atual)' : '(mínimo 12, com maiúsculas, números e símbolos)';
 
   const resetPassWrap = document.getElementById('adminUserResetPassWrap');
   if (resetPassWrap) {
@@ -2607,12 +2677,13 @@ window.saveAdminUser = async function (event) {
   // Se foi inserida uma palavra-passe, registar automaticamente a conta no Firebase Authentication
   let authMessage = '';
   if (password) {
-    if (password.length < 6) {
+    const pwError = window.validateStrongPassword(password);
+    if (pwError) {
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.innerHTML = originalBtnHtml;
       }
-      alert('A palavra-passe deve ter pelo menos 6 caracteres.');
+      alert(pwError + '\n\nSugestão: ' + window.generateStrongPassword());
       return;
     }
 

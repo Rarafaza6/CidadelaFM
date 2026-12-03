@@ -5,7 +5,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Painel de Gestão | Rádio Wave • EBS Cidadela</title>
-  <meta name="robots" content="noindex, nofollow">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdn.jsdelivr.net https://www.googletagmanager.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src * data: blob:; media-src * blob: data:; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://api.ipify.org https://ipwho.is https://itunes.apple.com https://api.deezer.com https://lrclib.net https://api.lyrics.ovh; frame-src https://calendar.google.com https://www.youtube.com https://open.spotify.com https://*.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <script>if (window.top !== window.self) { document.documentElement.style.display = 'none'; try { window.top.location = window.self.location; } catch (e) {} }</script>
+  <meta name="referrer" content="no-referrer">
 
   <meta name="theme-color" content="#070913">
   <link rel="icon" type="image/png" href="assets/brand/favicon-negativa.png">
@@ -2431,7 +2434,7 @@
               <label for="adminUserPasswordInput">Palavra-passe <span id="adminUserPasswordHint"
                   style="font-size: 0.75rem; color: var(--text-muted);">(mínimo 8 caracteres)</span></label>
               <input type="password" id="adminUserPasswordInput" class="form-input-lg"
-                placeholder="Definir palavra-passe" minlength="8" autocomplete="new-password">
+                placeholder="Definir palavra-passe (mín. 12, forte)" minlength="12" autocomplete="new-password">
               <small style="display: block; margin-top: 0.25rem; font-size: 0.73rem; color: var(--text-muted);">
                 Regista a conta no Firebase Authentication para permitir login no painel.
               </small>
@@ -3786,11 +3789,13 @@
     </div>
   </div>
 
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" integrity="sha384-AQ3POAMqIhwS81FrUH95ekxqBZHeP5tG2JfEL3+7GuTtfRLWnrRh32UxwzM+//A9" crossorigin="anonymous"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" integrity="sha384-TnlRYaR4JYz/lpaGuaiU61PjNberSA4vjLjtF+oRC/IkohkJqnWxw5EmDSOt1vA1" crossorigin="anonymous"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" integrity="sha384-qn4Jh88HhJA8dplNQyGjOh9OGI4izVhrfj/qIFgaKcdgOE06pXqIKGlsCILZcLAC" crossorigin="anonymous"></script>
   <script src="js/preview-player.js?v=20261119n"></script>
   <script src="js/firebase-config.js?v=20261127b"></script>
+  <script src="js/audit-log.js?v=20261203"></script>
+  <script src="js/audit-panel.js?v=20261203"></script>
   <script src="js/version-history.js?v=20261119n"></script>
   <script src="js/explicit-engine.js?v=20261119n"></script>
   <script src="js/calendar.js"></script>

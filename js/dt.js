@@ -3,7 +3,8 @@
    Sugestão semanal de até 10 músicas por turma com fluxo guiado simples
    ========================================================================== */
 
-const DT_AUTH_PASS = 'SurfEmTurma@';
+// A senha dos DT já NÃO está no código: é validada pelo Firebase Authentication (servidor).
+const DT_AUTH_EMAIL = 'dt@cidadelafm.app';
 const MAX_WEEKLY_CLASS_SONGS = 10;
 
 let dtSelectedTrack = null;
@@ -163,8 +164,24 @@ function initDtStep1Form() {
       document.getElementById('dtClassName')?.focus();
       return;
     }
-    if (password !== DT_AUTH_PASS) {
-      showDtAlert('error', 'A senha não está correta.');
+    const dtAuth = window.firebaseServices && window.firebaseServices.auth;
+    if (!dtAuth) {
+      showDtAlert('error', 'Autenticação indisponível. Tenta mais tarde.');
+      return;
+    }
+    const dtNow = Date.now();
+    if ((window.__dtLockUntil || 0) > dtNow) {
+      showDtAlert('error', 'Demasiadas tentativas. Aguarda ' + Math.ceil((window.__dtLockUntil - dtNow) / 1000) + 's.');
+      return;
+    }
+    try {
+      await dtAuth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
+      await dtAuth.signInWithEmailAndPassword(DT_AUTH_EMAIL, password);
+      window.__dtFails = 0;
+    } catch (err) {
+      window.__dtFails = (window.__dtFails || 0) + 1;
+      if (window.__dtFails >= 3) window.__dtLockUntil = Date.now() + Math.min(300000, 15000 * Math.pow(2, window.__dtFails - 3));
+      showDtAlert('error', err && err.code === 'auth/too-many-requests' ? 'Demasiadas tentativas. Aguarda uns minutos.' : 'A senha não está correta.');
       document.getElementById('dtPassword')?.focus();
       return;
     }
